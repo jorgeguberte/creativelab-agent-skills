@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>After Forty-Two • Leroy Delacroix</title>
+<style>
+*{box-sizing:border-box}body{background:#171816;color:#f9eed4;margin:0;font:16px Arial,sans-serif}main{max-width:900px;margin:auto;padding:4vw 5vw}header,footer,section{display:flex;align-items:center;justify-content:space-between;gap:12px}header,footer,small{font: bold 12px monospace;letter-spacing:1px}header{border-bottom:2px solid;padding-bottom:14px}h1{font:bold clamp(42px,9vw,98px)/.89 Georgia;letter-spacing:-.065em;margin:26px 0 10px}i{color:#ff7146}p{margin:0 0 28px}button{border:0;font:inherit;cursor:pointer;color:inherit;background:#32332e;padding:14px;border-radius:5px}button[aria-pressed=true],#play{background:#ff7146;color:#171816;font-weight:bold}#play{min-width:106px}#takes{display:flex;gap:4px}article{background:#f9eed4;color:#171816;margin:20px 0;padding:20px;border-radius:6px}strong{font:bold 30px Georgia} .row{display:grid;grid-template-columns:76px 1fr;align-items:center;margin-top:9px}.row button{padding:9px 0;text-align:left;color:#171816;background:transparent;font-size:14px}.row button[aria-pressed=false]{text-decoration:line-through;opacity:.55}.row button[aria-pressed=false]+div{opacity:.22}.track{height:29px;position:relative;background:repeating-linear-gradient(90deg,#d1c8b0 0 1px,transparent 1px 6.25%),repeating-linear-gradient(90deg,#e7dcc4 0 24.8%,transparent 24.8% 25%)}b{position:absolute;height:54%;top:23%;border-radius:2px;background:#14594c} .track:after{content:'';position:absolute;height:100%;width:2px;left:var(--x,0%);background:#e64716}footer{color:#bcb9ad;line-height:1.5}#desc{margin:16px 0;line-height:1.45}button:hover{filter:brightness(1.16)}@media(max-width:520px){button{padding:12px 9px}article{padding:13px}header,footer{font-size:10px}.row{grid-template-columns:62px 1fr}#play{min-width:80px}}
+</style>
+<main>
+<header><span>NECESSARY RECORDS &nbsp; // &nbsp; 043</span><span>96 BPM • 4/4</span></header>
+<h1>After <i>Forty-Two</i></h1>
+<p>Leroy Delacroix &amp; The Necessary Personnel</p>
+<section><button id="play">▶ Tocar</button><div id="takes"><button aria-pressed="false">A · Reto</button><button aria-pressed="true">B · Solto</button></div></section>
+<div id="desc"></div>
+<article><section><strong id="chord"></strong><small id="bar"></small></section><div id="rows"></div></article>
+<footer>TOQUE NO NOME DE UM INSTRUMENTO PARA SILENCIÁ-LO. <span>8 COMPASSOS ↻</span></footer>
+</main>
+<script>
+// Each chord stores its name, bass root, upper voicing and melodic answer.
+const chart = [
+ ['Fm9',41,[56,60,63,67],[72,75,77]],
+ ['Bb13',34,[56,60,62,67],[79,77,74]],
+ ['Ebmaj9',39,[55,58,62,65],[75,70,67]],
+ ['Abmaj9',32,[55,58,60,63],[67,70,72]],
+ ['Dm7♭5',38,[53,56,60,65],[77,75,72]],
+ ['G7♭9',31,[53,56,59,62],[71,74,80]],
+ ['Cm9',36,[51,55,58,62],[79,75,74]],
+ ['C7♯9',36,[52,58,63,67],[72,70,67]]
+];
+const names=['Bumbo','Caixa','Chimbal','Baixo','Teclas','Solo'];
+const rate=44100, step=60/96/4, lengthSamples=20*rate, tau=2*Math.PI;
+function score(loose){
+ const events=[];
+ chart.forEach(([,root,keys,lead],bar)=>{
+  function hit(lane,s,note,duration,level,offset=0){
+   const time=s*step+(loose?offset+(s%2?.018:0):0);
+   events.push({lane,bar,time,note,duration,level});
+  }
+  for(const s of (bar%2?[0,3,6,10,14]:[0,6,8,11]))
+   hit(0,s,0,1.5,s===0?.6:.44);
+  for(const s of [4,12]) hit(1,s,0,1.4,.34,.017);
+  if(bar%2) hit(1,9,0,.6,.09,.012);
+  for(let s=0;s<16;s++) hit(2,s,0,s===14?1.3:.38,[.105,.032,.076,.043][s%4],s?-.004:0);
+  const next=chart[(bar+1)%8][1];
+  const fifth=bar===4?6:7;
+  const line=bar%2?[[0,root,2.6],[3,root+12,.7],[6,root+fifth,2],[10,root,2],[14,next-1,1.5]]:
+   [[0,root,3.4],[6,root+fifth,1.4],[8,root+12,1.5],[11,root,2],[15,next+1,.8]];
+  for(const [s,n,d] of line) hit(3,s,n,d,.29,s?-.009:0);
+  for(const s of (bar%2?[2,7,12]:[0,5,10]))
+   keys.forEach(n=>hit(4,s,n,s===0?4.6:2.3,.081,.012));
+  lead.forEach((n,i)=>hit(5,(bar%2?[2,5,8]:[7,10,13])[i],n,i===2?4:1.65,.113,.009));
+ });
+ return events;
+}
+// Render periodic stems. Wrap releases across the loop boundary.
+function render(events){
+ const stems=names.map(()=>new Float32Array(lengthSamples));
+ let seed=43;
+ for(const {lane,bar,time,note,duration,level} of events){
+  const start=Math.round((bar*2.5+time)*rate), size=Math.round(duration*step*rate);
+  let prev=0;
+  for(let j=0;j<size;j++){
+   const t=j/rate, p=t*tau*440*2**((note-69)/12);
+   const noise=(seed=seed*16807%2147483647)/1073741824-1;
+   const high=noise-prev; prev=noise;
+   const {sin,exp}=Math;
+   let x;
+   switch(lane){
+    case 0:x=sin(tau*(49*t+2.3*(1-exp(-54*t))))*exp(-16*t)+noise*.18*exp(-500*t);break;
+    case 1:x=(noise+.33*high)*exp(-22*t)+.72*sin(1150*t)*exp(-34*t);break;
+    case 2:x=high*exp(-(size>4000?24:79)*t);break;
+    case 3:x=(sin(p)+.46*sin(2*p)+.21*sin(3*p)*exp(-18*t))*exp(-2*t);break;
+    case 4:x=sin(p+.86*exp(-9*t)*sin(2*p)) * exp(-2.9*t);break;
+    case 5:x=(sin(p+.12*sin(32*t))+.23*sin(2*p))*exp(-3*t);break;
+   }
+   const env=Math.min(1,j/(lane<3?9:150),(size-j)/(lane<3?120:1100));
+   const k=(start+j)%lengthSamples;
+   stems[lane][k]+=x*level*env;
+   if(lane>=4) for(const [delay,gain] of [[.469,.21],[.938,.09]])
+     stems[lane][(k+Math.round(delay*rate))%lengthSamples]+=x*level*env*gain;
+  }
+ }
+ return stems;
+}
+const scores=[score(false),score(true)], enabled=names.map(()=>true);
+const $=id=>document.getElementById(id);
+let ctx,origin,playing=false,take=1,current=-1;
+const gains=[],tracks=[];
+function mix(){
+ gains.forEach((gain,i)=>gain.gain.setTargetAtTime(
+  enabled[i%6] && Math.floor(i/6)===take?.68:0,ctx.currentTime,.009));
+}
+names.forEach((name,i)=>{
+ const row=document.createElement('div');
+ row.className='row';
+ row.innerHTML='<button aria-pressed="true">'+name+'</button><div class="track"></div>';
+ row.firstChild.onclick=()=>{
+  enabled[i]=!enabled[i]; row.firstChild.setAttribute('aria-pressed',enabled[i]);mix();
+ };
+ tracks.push(row.lastChild); $('rows').append(row);
+});
+function select(index){
+ take=index; current=-1;
+ [...$('takes').children].forEach((button,i)=>{
+  button.onclick=()=>select(i);
+  button.setAttribute('aria-pressed',index===i);
+ });
+ $('desc').textContent=index?'Semicolcheias alternadas 18 ms mais tarde. Caixa principal 17 ms atrás do pulso. Baixo 9 ms à frente da subdivisão depois do primeiro ataque.':'Todos os ataques na grade de semicolcheias. Mesmas notas, durações e intensidades do take B.';
+ mix();
+}
+function frame(){
+ const time=ctx?Math.max(0,ctx.currentTime-origin)%20:0;
+ const bar=Math.floor(time/2.5);
+ if(current!==bar){
+  current=bar;
+  $('chord').textContent=chart[bar][0];
+  $('bar').textContent='COMPASSO 0'+(bar+1)+' / 08';
+  tracks.forEach(track=>track.replaceChildren());
+  for(const e of scores[take].filter(e=>e.bar===bar)){
+   const mark=document.createElement('b');
+   mark.style.left=e.time*40+'%';
+   mark.style.width=Math.min(100-e.time*40,e.duration*6.25-.4)+'%';
+   mark.style.opacity=Math.min(1,e.level*8+.13);
+   tracks[e.lane].append(mark);
+  }
+ }
+ $('rows').style.setProperty('--x',time%2.5*40+'%');
+ requestAnimationFrame(frame);
+}
+$('play').onclick=async()=>{
+ const button=$('play'); button.disabled=true;
+ try{
+  if(!ctx){
+   ctx=new AudioContext();
+   await ctx.resume();
+   const sources=scores.flatMap(events=>render(events).map(samples=>{
+    const buffer=ctx.createBuffer(1,lengthSamples,rate);
+    buffer.copyToChannel(samples,0);
+    const src=ctx.createBufferSource(), gain=ctx.createGain();
+    src.buffer=buffer;src.loop=true;gain.gain.value=0;
+    src.connect(gain).connect(ctx.destination);gains.push(gain);return src;
+   }));
+   origin=ctx.currentTime+.06;
+   mix(); sources.forEach(s=>s.start(origin));
+  }else if(playing) await ctx.suspend();
+  else await ctx.resume();
+  playing=!playing;
+  button.textContent=playing?'Ⅱ Pausar':'▶ Tocar';
+ }finally{button.disabled=false;}
+};
+select(1);frame();
+</script>
+</html>
